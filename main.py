@@ -1,12 +1,22 @@
 import mailbox
 import os
 import re
+from email import policy
+
+
+def filename_subject(message):
+    # Decode and unfold only the filename, leaving the exported headers alone.
+    for name, value in message.raw_items():
+        if name.lower() == 'subject':
+            return str(policy.default.header_fetch_parse(name, value))
+    return 'No Subject'
+
 
 def sanitize_filename(subject):
-    # Remove invalid characters for filenames
-    sanitized = re.sub(r'[\\/*?:"<>|]', "", subject)
-    # Truncate if too long (optional)
-    return sanitized[:100] # Limit length
+    sanitized = re.sub(r'[\x00-\x1f\\/*?:"<>|]', '', subject)
+    # Leave room for the index and extension on byte-limited filesystems.
+    return sanitized[:100].encode('utf-8')[:240].decode('utf-8', errors='ignore')
+
 
 mbox_file_path = './all_mail.mbox'
 output_directory = './output'
@@ -22,7 +32,7 @@ print(f"Processing {len(mbox)} messages from {mbox_file_path}...")
 for i, message in enumerate(mbox):
     try:
         # Generate a filename (be careful with subjects containing special chars)
-        subject = message.get('Subject', 'No Subject')
+        subject = filename_subject(message)
         # Simple unique name approach: index + sanitized subject
         filename = f"{i:04d}_{sanitize_filename(subject)}.eml"
         filepath = os.path.join(output_directory, filename)
